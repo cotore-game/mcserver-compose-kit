@@ -293,7 +293,7 @@ if whiptail --title CANCEL --yesno Confirm 10 70; then exit 7; fi
 value="$(whiptail --title INPUT --inputbox Value 10 70 3>&1 1>&2 2>&3)"
 printf '%s' "$value" >"$TEST_UI_DIR/value"
 tui_terminal_suspend
-printf '\nRAW_INPUT_READY\n'
+printf 'LINE_MODE_HEADER\nRAW_INPUT_READY\n'
 read -r raw
 printf '%s' "$raw" >"$TEST_UI_DIR/raw"
 tui_terminal_resume
@@ -303,10 +303,12 @@ whiptail --title RETURNED --msgbox Finished 10 70
             receive(b"INPUT")
             os.write(master, "日本語".encode() + b"\x7f" + "文".encode() + b"\r")
             receive(b"RAW_INPUT_READY")
+            self.assertIn(b"LINE_MODE_HEADER\r\nRAW_INPUT_READY", output)
             self.assertEqual((workspace / "value").read_text(), "日本文")
             self.assertNotIn(b"\x1b[?1049l", output)
             os.write(master, b"hello\n")
             receive(b"RETURNED")
+            self.assertFalse(termios.tcgetattr(master)[3] & termios.ICANON)
             self.assertEqual((workspace / "raw").read_text(), "hello")
             os.write(master, b"\r")
         self.run_terminal(body, interact, expected_clears=2)

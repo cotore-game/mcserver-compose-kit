@@ -176,16 +176,15 @@ class Session:
                 # screen, but temporarily own terminal input and output.
                 self.suspended = True
                 signal.signal(signal.SIGINT, signal.SIG_IGN)
-                curses.nocbreak()
-                curses.echo()
+                curses.def_prog_mode()
+                curses.reset_shell_mode()
                 curses.curs_set(1)
                 self.reply()
                 return
             if args == ["--resume"]:
                 self.suspended = False
                 signal.signal(signal.SIGINT, self.sigint_handler)
-                curses.noecho()
-                curses.cbreak()
+                curses.reset_prog_mode()
                 curses.curs_set(0)
                 # External commands (notably logs and clear) changed the
                 # physical screen behind curses. Rebuild it on the next draw.
