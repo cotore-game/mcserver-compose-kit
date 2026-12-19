@@ -360,6 +360,8 @@ test_read_only_world_import() {
 test_create_start_failure() {
   local target="$1/failed-start" output result=0
   mkdir -p "$target"
+  # Called indirectly by start_created_server in the sourced creation script.
+  # shellcheck disable=SC2329
   docker() {
     case "$*" in
       'compose up -d') printf 'Unhealthy container\n' >&2; return 17 ;;
