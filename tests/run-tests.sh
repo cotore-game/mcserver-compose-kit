@@ -347,6 +347,33 @@ PYTHON
   assert_equal '1.21.4' "$(detect_world_version "$archive")" 'Version.Name is read from a nested ZIP world'
 }
 
+test_read_only_world_import() {
+  local source_path="$1/read-only-world" destination="$1/writable-world"
+  mkdir -p "${source_path}/region"
+  touch "${source_path}/level.dat" "${source_path}/region/r.0.0.mca"
+  chmod 444 "${source_path}/region/r.0.0.mca"
+  copy_world "$source_path" "$destination"
+  assert_equal 644 "$(stat -c %a "${destination}/region/r.0.0.mca")" 'the copied region is writable by its owner'
+  assert_equal 444 "$(stat -c %a "${source_path}/region/r.0.0.mca")" 'the source region retains its permissions'
+}
+
+test_create_start_failure() {
+  local target="$1/failed-start" output result=0
+  mkdir -p "$target"
+  docker() {
+    case "$*" in
+      'compose up -d') printf 'Unhealthy container\n' >&2; return 17 ;;
+      'compose ps') printf 'Container status\n' ;;
+    esac
+  }
+  output="$(start_created_server "$target" 2>&1)" || result=$?
+  unset -f docker
+  assert_equal 1 "$result" 'a failed Compose startup returns an error'
+  assert_equal present "$([[ "$output" == *Unhealthy\ container* ]] && printf present)" 'startup output preserves the Compose error'
+  assert_equal present "$([[ "$output" == *docker\ compose\ logs* ]] && printf present)" 'startup failure tells the user how to see logs'
+  assert_equal absent "$([[ "$output" != *起動処理が完了* ]] && printf absent)" 'startup failure never reports success'
+}
+
 test_nested_zip_import() {
   local temp_dir="$1"
   local archive_source="${temp_dir}/archive-source"
@@ -363,11 +390,13 @@ test_nested_zip_import() {
   mkdir -p "${world_root}/data" "${world_root}/resourcepacks"
   : >"${archive_source}/a/readme.txt"
   : >"${world_root}/level.dat"
+  chmod 444 "${world_root}/level.dat"
 
   (cd "$archive_source" && zip -qr "$archive" a)
   copy_world "$archive" "$destination"
 
   assert_equal 'present' "$([[ -f "${destination}/level.dat" ]] && printf present)" 'a nested world is extracted from a ZIP'
+  assert_equal 644 "$(stat -c %a "${destination}/level.dat")" 'the extracted world file is writable by its owner'
   assert_equal 'present' "$([[ -d "${destination}/data" ]] && printf present)" 'the world data directory is preserved'
   assert_equal 'absent' "$([[ ! -f "${destination}/readme.txt" ]] && printf absent)" 'distribution files outside the world root are excluded'
 }
@@ -1372,7 +1401,9 @@ main() {
   test_input_normalization
   test_world_discovery "$TEST_TEMP_DIR"
   test_saved_version_detection "$TEST_TEMP_DIR"
+  test_read_only_world_import "$TEST_TEMP_DIR"
   test_nested_zip_import "$TEST_TEMP_DIR"
+  test_create_start_failure "$TEST_TEMP_DIR"
   test_creation_flow "$TEST_TEMP_DIR"
   test_local_installation "$TEST_TEMP_DIR"
   test_setup_command "$TEST_TEMP_DIR"

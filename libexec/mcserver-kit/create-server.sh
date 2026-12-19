@@ -384,6 +384,14 @@ show_mcid_templates() {
   shopt -u nullglob
 }
 
+copy_writable_world() {
+  local source_path="$1" destination="$2"
+  cp -a --no-preserve=ownership -- "${source_path}/." "$destination" ||
+    return 1
+  chmod -R u+rwX -- "$destination" ||
+    return 1
+}
+
 copy_world() {
   local source_path="$1"
   local destination="$2"
@@ -394,7 +402,7 @@ copy_world() {
   if [[ -d "$source_path" ]]; then
     [[ -f "${source_path}/level.dat" ]] ||
       die "指定フォルダ直下にlevel.datがありません: ${source_path}"
-    cp -a "$source_path" "$destination"
+    copy_writable_world "$source_path" "$destination" || die "ワールドを取り込めませんでした: ${destination}"
     return
   fi
 
@@ -412,13 +420,29 @@ copy_world() {
     fi
 
     level_file="$level_files"
-    cp -a "$(dirname "$level_file")" "$destination"
+    if ! copy_writable_world "$(dirname "$level_file")" "$destination"; then
+      rm -rf -- "$extracted_root"
+      die "ワールドを取り込めませんでした: ${destination}"
+    fi
     rm -rf -- "$extracted_root"
     return
   fi
 
   die "level.datを含むワールドフォルダ、またはZIPを指定してください"
 }
+
+start_created_server() (
+  local target="$1"
+  cd -- "$target" || return
+  if docker compose up -d; then
+    printf '\n起動処理が完了しました。Minecraftサーバーの準備完了まではログで確認できます:\n'
+    printf '  cd "%s" && docker compose logs -f minecraft\n' "$target"
+  else
+    die "サーバーの起動に失敗しました。次でログを確認してください: cd \"${target}\" && docker compose logs"
+  fi
+  printf '\n現在のコンテナ状態:\n'
+  docker compose ps || printf 'コンテナ状態を取得できませんでした。\n' >&2
+)
 
 main() {
 [[ -f "$CONFIG_FILE" ]] || {
@@ -575,7 +599,11 @@ start_after_creation="$(prompt_bool '作成後すぐにDocker Composeで起動�
 target="${server_root}/${server_id}"
 [[ ! -e "$target" ]] ||
   die "作成先が既に存在します。上書きはしません: ${target}"
+write_server_files
+}
 
+# Consume the validated settings collected by main. This phase does not prompt.
+write_server_files() {
 log_step '1/5' "作成先を準備しています: ${target}"
 mkdir -p "${target}/data"
 
@@ -710,14 +738,7 @@ log_step '5/5' 'Docker Compose設定を検証しています。'
 printf '\n作成しました: %s\n\n' "$target"
 if is_true "$start_after_creation"; then
   log_step '起動' 'Dockerイメージの取得とサーバー起動を開始します。初回は数分かかることがあります。'
-  (
-    cd "$target"
-    docker compose up -d
-    printf '\n現在のコンテナ状態:\n'
-    docker compose ps
-  ) || die "サーバーの起動に失敗しました。次でログを確認してください: cd \"${target}\" && docker compose logs"
-  printf '\n起動処理が完了しました。Minecraftサーバーの準備完了まではログで確認できます:\n'
-  printf '  cd "%s" && docker compose logs -f minecraft\n' "$target"
+  start_created_server "$target"
 else
   printf '%s\n' \
     'サーバーはまだ起動していません。起動する場合は次を実行してください:' \
