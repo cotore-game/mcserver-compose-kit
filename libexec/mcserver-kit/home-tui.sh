@@ -313,8 +313,7 @@ main() {
             run_and_show "$(tr home.update)" "${SCRIPT_DIR}/update.sh" --yes
             installed_version="$(head -n 1 "${ROOT_DIR}/VERSION" 2>/dev/null || printf unknown)"
             if ((RUN_RESULT == 0)) && [[ "$installed_version" != "$VERSION" ]]; then
-              clear
-              exec "${ROOT_DIR}/mcserver-kit" home
+              return 0
             fi
           fi
         fi

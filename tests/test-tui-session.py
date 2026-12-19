@@ -272,7 +272,8 @@ class TerminalTests(unittest.TestCase):
 choice="$(whiptail --title FIRST --menu Choose 20 70 2 one First two Second 3>&1 1>&2 2>&3)"
 printf '%s' "$choice" >"$TEST_UI_DIR/choice"
 sleep 0.7
-whiptail --title RESULT --msgbox Finished 10 70
+printf 'Previous output\n' >"$TEST_UI_DIR/result"
+whiptail --title RESULT --textbox "$TEST_UI_DIR/result" 10 70
 if whiptail --title CANCEL --yesno Confirm 10 70; then exit 7; fi
 """
         def interact(master, workspace, output, receive):
@@ -285,8 +286,9 @@ if whiptail --title CANCEL --yesno Confirm 10 70; then exit 7; fi
             self.assertNotIn(b"\x1b[?1049l", output)
             os.write(master, b"\r")
             receive(b"CANCEL")
+            self.assertGreater(output.rfind(b"\x1b[2J"), output.find(b"Previous output"))
             os.write(master, b"\t\r")
-        self.run_terminal(body, interact)
+        self.run_terminal(body, interact, expected_clears=2)
 
     def test_unicode_input_and_line_mode_handoff(self):
         body = """

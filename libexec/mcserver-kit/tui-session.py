@@ -145,6 +145,9 @@ class Session:
 
     def reply(self, status=0, value=""):
         if self.connection:
+            if self.dialog and self.dialog["kind"] == "textbox":
+                # Redraw the whole screen after leaving a command result.
+                self.screen.clearok(True)
             try:
                 self.connection.sendall(json.dumps({"status": status, "value": value}).encode() + b"\n")
             except (BrokenPipeError, ConnectionResetError):
